@@ -36,7 +36,11 @@ __RCSID("$NetBSD: xsetwallpaper.c,v 1.4 2022/02/11 14:43:27 wiz Exp $");
 #include <unistd.h>
 
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
 
+#include "pixel_map_types.h"
+#include "pixel_map_funcs.h"
+#include "pixel_map_funcs_x11.h"
 #include "stbi.h"
 
 #define DEFAULT_FILL_COLOR	"#000000"
@@ -69,6 +73,10 @@ main(int argc, char *argv[])
 	Pixmap pixmap;
 	XColor color;
 	Window window;
+	Visual *visual;
+	XVisualInfo vinfo;
+	netbsd_pixel_map_format_t pixel_format;
+	netbsd_pixel_map_format_t image_format;
 	GC gc;
 
 	while ((ch = getopt(argc, argv, "f:sh")) != -1) {
@@ -97,6 +105,12 @@ main(int argc, char *argv[])
 		errx(EXIT_FAILURE, "failed to load %s", argv[0]);
 
 	/* swap red and blue */
+
+	/*
+	 * stbi_load provides us with red, green, blue, alpha values
+	 * which when treated as a little endian uint32_t is ARGB.
+	 * Swapping red and blue make it ABGR.
+	 */
 	for (i = 0; i < imagew * imageh * 4; i += 4) {
 		uint8_t p;
 		p = data[i + 0];
@@ -106,6 +120,9 @@ main(int argc, char *argv[])
 
 	/* At this point it's little endian regardless of host type. */
 
+	/*
+	 * Swap endian so it's ABGR no matter the host type.
+	 */
 #if _BYTE_ORDER == _BIG_ENDIAN
 	for (i = 0; i < imagew * imageh * 4; i += 4) {
 		uint32_t *p = (uint32_t *)&data[i];
@@ -129,6 +146,13 @@ main(int argc, char *argv[])
 	default_depth = DefaultDepth(display, screen);
 	colormap = DefaultColormap(display, 0);
 	byte_order = ImageByteOrder(display);
+	visual = DefaultVisual(display, screen);
+
+	/*
+	 * TODO: test to see if this tool will actually do anything useful
+	 * on a colourmap visual.  I bet it'll just crap out and if so
+	 * it likely should throw a more useful error here.
+	 */
 
 	/* get root window geometry */
 	if (!XGetGeometry(display, XDefaultRootWindow(display), &window,
@@ -166,7 +190,7 @@ main(int argc, char *argv[])
 		bitmap_pad = 16;
 	else
 		bitmap_pad = 8;
-	image = XCreateImage(display, CopyFromParent, default_depth,
+	image = XCreateImage(display, visual, default_depth,
 	    ZPixmap, 0, (char *)data, imagew, imageh, bitmap_pad, 0);
 	if (image == NULL) {
 		errx(EXIT_FAILURE, "XCreateImage failed");
@@ -183,6 +207,16 @@ main(int argc, char *argv[])
 #else
 	image->byte_order = LSBFirst;
 #endif
+
+	/* Image format from stbi has been shuffled above into BGRA888 */
+	image_format = NETBSD_PIXEL_MAP_FORMAT_BGRA888;
+
+	/* Determine the target pixel format for the x11 image */
+	pixel_format = netbsd_pixel_map_format_lookup_x11_visual(display, visual);
+	printf("image format: %s\n", netbsd_pixel_map_format_str(image_format));
+	printf("pixel format: %s\n", netbsd_pixel_map_format_str(pixel_format));
+
+	/* TODO: convert pixel format; error out if we can't find a suitable mapping */
 
 	/* Create a graphics context for our new pixmap */
 	gc = XCreateGC(display, window, 0, NULL);

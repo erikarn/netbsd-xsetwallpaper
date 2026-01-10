@@ -37,6 +37,6 @@
 #define _DEV_STBI_STBI_H
 
 #define STBI_HEADER_FILE_ONLY
-#include <dev/stbi/stb_image.c>
+#include "stb_image.c"
 
 #endif /* !_DEV_STBI_STBI_H */

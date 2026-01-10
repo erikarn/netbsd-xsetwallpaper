@@ -462,6 +462,8 @@ __KERNEL_RCSID(0, "$NetBSD: stb_image.c,v 1.12 2024/01/20 13:33:03 mlelstv Exp $
   #endif
 #endif
 
+#include <limits.h>
+
 
 // implementation:
 typedef unsigned char uint8;
