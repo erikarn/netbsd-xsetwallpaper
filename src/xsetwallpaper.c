@@ -104,12 +104,16 @@ main(int argc, char *argv[])
 		data[i + 2] = p;
 	}
 
+	/* At this point it's little endian regardless of host type. */
+
 #if _BYTE_ORDER == _BIG_ENDIAN
 	for (i = 0; i < imagew * imageh * 4; i += 4) {
 		uint32_t *p = (uint32_t *)&data[i];
 		*p = bswap32(*p);
 	}
 #endif
+
+	/* It is now in host endian */
 
 #ifdef DEBUG
 	printf("%s: %dx%d %dbpp\n", argv[0], imagew, imageh, imagebpp * 8);
@@ -168,7 +172,17 @@ main(int argc, char *argv[])
 		errx(EXIT_FAILURE, "XCreateImage failed");
 	}
 	XInitImage(image);
-	image->byte_order = byte_order;
+
+	/*
+	 * Set the image byte order.  Since the above code has converted it
+	 * into host endian this will need to be communicated to the display
+	 * server so it can re-swizzle if needed.
+	 */
+#if _BYTE_ORDER == _BIG_ENDIAN
+	image->byte_order = MSBFirst;
+#else
+	image->byte_order = LSBFirst;
+#endif
 
 	/* Create a graphics context for our new pixmap */
 	gc = XCreateGC(display, window, 0, NULL);
